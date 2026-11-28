@@ -48,6 +48,17 @@ def create_order():
     product = resp.json()
 
     total = product["price"] * data["quantity"]
+    # Reservation du stock dans le Catalogue
+    try:
+        r = requests.post(
+            f"{CATALOGUE_URL}/products/{product['id']}/reserve",
+            json={"quantity": data["quantity"]},
+            timeout=5,
+        )
+    except requests.RequestException:
+        return jsonify(error="Service Catalogue indisponible"), 503
+    if r.status_code == 409:
+        return jsonify(error="Stock insuffisant"), 409
 
     # 2) Enregistrement de la commande
     conn = get_db()
@@ -97,6 +108,16 @@ def cancel_order(order_id):
     conn.execute("UPDATE orders SET status = 'annulée' WHERE id = ?", (order_id,))
     conn.commit()
     conn.close()
+
+    # Remise en stock
+    try:
+        requests.post(
+            f"{CATALOGUE_URL}/products/{order['product_id']}/release",
+            json={"quantity": order["quantity"]},
+            timeout=5,
+        )
+    except requests.RequestException:
+        pass
 
     # Notification d'annulation
     try:

@@ -87,6 +87,31 @@ def add_product():
     return jsonify(id=row["id"], message="Produit ajouté"), 201
 
 
+@app.route("/products/<int:product_id>/reserve", methods=["POST"])
+def reserve_stock(product_id):
+    qty = request.get_json().get("quantity", 1)
+    row = query(
+        "UPDATE products SET stock = stock - %s WHERE id = %s AND stock >= %s RETURNING stock",
+        (qty, product_id, qty),
+        fetch="one",
+    )
+    if row is None:
+        return jsonify(error="Stock insuffisant"), 409
+    return jsonify(stock=row["stock"])
+
+
+@app.route("/products/<int:product_id>/release", methods=["POST"])
+def release_stock(product_id):
+    qty = request.get_json().get("quantity", 1)
+    row = query(
+        "UPDATE products SET stock = stock + %s WHERE id = %s RETURNING stock",
+        (qty, product_id),
+        fetch="one",
+    )
+    if row is None:
+        return jsonify(error="Produit introuvable"), 404
+    return jsonify(stock=row["stock"])
+
 @app.route("/health")
 def health():
     return jsonify(status="ok")

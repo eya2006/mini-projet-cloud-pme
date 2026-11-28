@@ -130,6 +130,7 @@ async function loadProducts() {
 }
 
 async function loadOrders() {
+  loadProducts(); // rafraichit le stock
   try {
     const os = await getJSON(API.cmd + "/orders");
     $("#orders").innerHTML = os.length ? `
