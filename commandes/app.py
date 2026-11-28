@@ -26,6 +26,10 @@ def init_db():
         "product_id INTEGER NOT NULL, product_name TEXT NOT NULL, "
         "quantity INTEGER NOT NULL, total REAL NOT NULL, customer_email TEXT NOT NULL)"
     )
+    # Ajout de la colonne status si elle n'existe pas encore
+    columns = [c["name"] for c in conn.execute("PRAGMA table_info(orders)").fetchall()]
+    if "status" not in columns:
+        conn.execute("ALTER TABLE orders ADD COLUMN status TEXT NOT NULL DEFAULT 'confirmée'")
     conn.commit()
     conn.close()
 
@@ -80,6 +84,35 @@ def list_orders():
     conn.close()
     return jsonify([dict(r) for r in rows])
 
+@app.route("/orders/<int:order_id>/cancel", methods=["PUT"])
+def cancel_order(order_id):
+    conn = get_db()
+    order = conn.execute("SELECT * FROM orders WHERE id = ?", (order_id,)).fetchone()
+    if order is None:
+        conn.close()
+        return jsonify(error="Commande introuvable"), 404
+    if order["status"] == "annulée":
+        conn.close()
+        return jsonify(error="Commande déjà annulée"), 409
+    conn.execute("UPDATE orders SET status = 'annulée' WHERE id = ?", (order_id,))
+    conn.commit()
+    conn.close()
+
+    # Notification d'annulation
+    try:
+        requests.post(
+            f"{NOTIFICATIONS_URL}/notify",
+            json={
+                "recipient": order["customer_email"],
+                "message": f"Commande n°{order_id} annulée : {order['quantity']} x {order['product_name']}",
+            },
+            timeout=5,
+        )
+        notified = True
+    except requests.RequestException:
+        notified = False
+
+    return jsonify(order_id=order_id, status="annulée", notification_envoyee=notified)
 
 @app.route("/health")
 def health():
