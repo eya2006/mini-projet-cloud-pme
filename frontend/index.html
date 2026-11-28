@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Terre d’Artisans – Boutique</title>
+<style>
+:root{--bg:#faf6ef;--card:#fff;--ink:#2b2a26;--muted:#7a756a;--green:#5b7a4d;--green-d:#46613b;--terra:#c8693f;--line:#e8e1d3}
+*{box-sizing:border-box;margin:0}
+body{font-family:"Segoe UI",system-ui,sans-serif;background:var(--bg);color:var(--ink)}
+header{background:var(--green);color:#fff;padding:30px 20px;text-align:center}
+header h1{font-family:Georgia,serif;font-size:2.1rem}
+header p{opacity:.9;margin-top:6px}
+.status{display:flex;gap:18px;justify-content:center;margin-top:14px;font-size:.85rem}
+.dot{display:inline-block;width:10px;height:10px;border-radius:50%;background:#bbb;margin-right:6px}
+.dot.on{background:#7be07b}.dot.off{background:#ff7b7b}
+main{max-width:1100px;margin:0 auto;padding:28px 20px;display:grid;gap:34px}
+h2{font-family:Georgia,serif;margin-bottom:14px;font-size:1.4rem}
+.email{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px;display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.email label{font-weight:600}
+input{border:1px solid var(--line);border-radius:8px;padding:10px;font-size:.95rem}
+.email input{flex:1;min-width:220px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:18px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:22px;display:flex;flex-direction:column;gap:8px}
+.emoji{font-size:2.8rem}
+.name{font-weight:600}
+.price{color:var(--terra);font-weight:700;font-size:1.25rem}
+.stock{color:var(--muted);font-size:.85rem}
+.row{display:flex;gap:8px;margin-top:8px}
+.row input{width:64px}
+button{background:var(--green);color:#fff;border:0;border-radius:8px;padding:10px 14px;cursor:pointer;font-size:.95rem;flex:1}
+button:hover{background:var(--green-d)}
+.box{background:var(--card);border:1px solid var(--line);border-radius:14px;overflow:hidden}
+table{width:100%;border-collapse:collapse;font-size:.92rem}
+th,td{padding:12px 14px;text-align:left;border-bottom:1px solid var(--line)}
+th{background:#f3eee2;font-weight:600}
+.empty{padding:18px;color:var(--muted)}
+.notif{padding:12px 16px;border-bottom:1px solid var(--line);font-size:.92rem}
+.notif small{color:var(--muted);display:block}
+#toast{position:fixed;bottom:22px;left:50%;transform:translateX(-50%) translateY(80px);padding:14px 22px;border-radius:10px;color:#fff;opacity:0;transition:.3s;max-width:90%}
+#toast.show{transform:translateX(-50%);opacity:1}
+#toast.ok{background:var(--green-d)}#toast.err{background:#b3412b}
+</style>
+</head>
+<body>
+<header>
+  <h1>🌿 Terre d’Artisans</h1>
+  <p>Cosmétiques naturels, huiles essentielles et savons artisanaux</p>
+  <div class="status">
+    <span><i class="dot" id="h-cat"></i>Catalogue</span>
+    <span><i class="dot" id="h-cmd"></i>Commandes</span>
+    <span><i class="dot" id="h-not"></i>Notifications</span>
+  </div>
+</header>
+
+<main>
+  <section class="email">
+    <label for="email">Votre email :</label>
+    <input id="email" type="email" placeholder="client@exemple.tn">
+  </section>
+
+  <section>
+    <h2>Nos produits</h2>
+    <div class="grid" id="products">Chargement…</div>
+  </section>
+
+  <section>
+    <h2>Commandes</h2>
+    <div class="box" id="orders"></div>
+  </section>
+
+  <section>
+    <h2>Notifications envoyées</h2>
+    <div class="box" id="notifs"></div>
+  </section>
+</main>
+<div id="toast"></div>
+
+<script>
+const API = {cat:"/api/catalogue", cmd:"/api/commandes", not:"/api/notifications"};
+const $ = s => document.querySelector(s);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const icon = n => /savon/i.test(n) ? "🧼" : /huile/i.test(n) ? "🌿" : /cr[eè]me/i.test(n) ? "🧴" : "🎁";
+
+async function getJSON(url, opt) {
+  const r = await fetch(url, opt);
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(data.error || r.status);
+  return data;
+}
+
+function toast(msg, ok = true) {
+  const t = $("#toast");
+  t.textContent = msg;
+  t.className = "show " + (ok ? "ok" : "err");
+  setTimeout(() => t.className = "", 4500);
+}
+
+async function loadProducts() {
+  try {
+    const ps = await getJSON(API.cat + "/products");
+    $("#products").innerHTML = ps.map(p => `
+      <div class="card">
+        <div class="emoji">${icon(p.name)}</div>
+        <div class="name">${esc(p.name)}</div>
+        <div class="price">${p.price.toFixed(2)} TND</div>
+        <div class="stock">${p.stock} en stock</div>
+        <div class="row">
+          <input type="number" id="q${p.id}" value="1" min="1">
+          <button onclick="order(${p.id})">Commander</button>
+        </div>
+      </div>`).join("");
+  } catch (e) {
+    $("#products").textContent = "Service Catalogue indisponible.";
+  }
+}
+
+async function loadOrders() {
+  try {
+    const os = await getJSON(API.cmd + "/orders");
+    $("#orders").innerHTML = os.length ? `
+      <table>
+        <tr><th>N°</th><th>Produit</th><th>Qté</th><th>Total</th><th>Client</th></tr>
+        ${os.map(o => `<tr><td>${o.id}</td><td>${esc(o.product_name)}</td><td>${o.quantity}</td><td>${o.total.toFixed(2)} TND</td><td>${esc(o.customer_email)}</td></tr>`).join("")}
+      </table>` : `<div class="empty">Aucune commande pour le moment.</div>`;
+  } catch (e) {
+    $("#orders").innerHTML = `<div class="empty">Service Commandes indisponible.</div>`;
+  }
+}
+
+async function loadNotifs() {
+  try {
+    const ns = await getJSON(API.not + "/notifications");
+    $("#notifs").innerHTML = ns.length
+      ? ns.map(n => `<div class="notif">✉️ <b>${esc(n.recipient)}</b> : ${esc(n.message)}<small>${esc(n.created_at)}</small></div>`).join("")
+      : `<div class="empty">Aucune notification pour le moment.</div>`;
+  } catch (e) {
+    $("#notifs").innerHTML = `<div class="empty">Service Notifications indisponible.</div>`;
+  }
+}
+
+async function health() {
+  for (const [k, u] of [["cat", API.cat], ["cmd", API.cmd], ["not", API.not]]) {
+    try { await getJSON(u + "/health"); $("#h-" + k).className = "dot on"; }
+    catch { $("#h-" + k).className = "dot off"; }
+  }
+}
+
+async function order(id) {
+  const email = $("#email").value.trim();
+  if (!/^\S+@\S+\.\S+$/.test(email)) return toast("Entrez un email valide avant de commander.", false);
+  const quantity = parseInt($("#q" + id).value) || 1;
+  try {
+    const r = await getJSON(API.cmd + "/orders", {
+      method: "POST",
+      headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({product_id: id, quantity, customer_email: email})
+    });
+    toast(`Commande n°${r.order_id} confirmée – ${r.total.toFixed(2)} TND` + (r.notification_envoyee ? " – notification envoyée ✉️" : ""));
+    loadOrders(); loadNotifs();
+  } catch (e) {
+    toast("Erreur : " + e.message, false);
+  }
+}
+
+loadProducts(); loadOrders(); loadNotifs(); health();
+setInterval(health, 10000);
+</script>
+</body>
+</html>

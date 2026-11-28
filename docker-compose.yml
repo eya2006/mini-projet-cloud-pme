@@ -1,0 +1,52 @@
+services:
+  catalogue:
+    build: ./catalogue
+    ports:
+      - "5001:5000"
+    volumes:
+      - catalogue_data:/data
+    networks:
+      - pme_net
+
+  notifications:
+    build: ./notifications
+    ports:
+      - "5003:5000"
+    volumes:
+      - notifications_data:/data
+    networks:
+      - pme_net
+
+  commandes:
+    build: ./commandes
+    ports:
+      - "5002:5000"
+    environment:
+      CATALOGUE_URL: http://catalogue:5000
+      NOTIFICATIONS_URL: http://notifications:5000
+    volumes:
+      - commandes_data:/data
+    depends_on:
+      - catalogue
+      - notifications
+    networks:
+      - pme_net
+
+  frontend:
+    build: ./frontend
+    ports:
+      - "8080:80"
+    depends_on:
+      - catalogue
+      - commandes
+      - notifications
+    networks:
+      - pme_net
+
+volumes:
+  catalogue_data:
+  commandes_data:
+  notifications_data:
+
+networks:
+  pme_net:
