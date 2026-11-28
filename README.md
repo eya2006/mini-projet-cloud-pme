@@ -82,9 +82,10 @@ Chaque service possède **sa propre base de données** : aucun point de défaill
 **Commandes**
 | Méthode | Route | Description |
 |---|---|---|
-| `POST` | `/orders` | Créer une commande (appelle Catalogue puis Notifications) |
-| `GET` | `/orders` | Liste des commandes |
-| `GET` | `/health` | État du service |
+| POST | /orders | Créer une commande (appelle Catalogue puis Notifications) |
+| GET | /orders | Liste des commandes |
+| PUT | /orders/<id>/cancel | Annuler une commande (notifie le client) |
+| GET | /health | État du service |
 
 **Notifications**
 | Méthode | Route | Description |
