@@ -225,8 +225,10 @@ mini-projet-cloud-pme/
 
 | Nom | Rôle |
 |---|---|
-| eya2006 | … |
-| … | … |
+| eya ellouze |Responsable technique / DevOps|
+| baya krichen |Responsable rapport et analyse Cloud|
+|med ali jedidi |Développeur backend|
+|---|---|
 
 ---
 

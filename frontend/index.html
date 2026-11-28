@@ -40,6 +40,11 @@ th{background:#f3eee2;font-weight:600}
 #toast{position:fixed;bottom:22px;left:50%;transform:translateX(-50%) translateY(80px);padding:14px 22px;border-radius:10px;color:#fff;opacity:0;transition:.3s;max-width:90%}
 #toast.show{transform:translateX(-50%);opacity:1}
 #toast.ok{background:var(--green-d)}#toast.err{background:#b3412b}
+.badge{padding:3px 10px;border-radius:12px;font-size:.8rem;background:#e3f0dc;color:var(--green-d)}
+.badge.off{background:#f6dcd5;color:#b3412b}
+.btn-cancel{background:#b3412b;flex:none;padding:6px 12px;font-size:.85rem}
+.btn-cancel:hover{background:#8f3320}
+
 </style>
 </head>
 <body>
@@ -95,7 +100,16 @@ function toast(msg, ok = true) {
   t.className = "show " + (ok ? "ok" : "err");
   setTimeout(() => t.className = "", 4500);
 }
-
+async function cancelOrder(id) {
+  if (!confirm("Annuler la commande n°" + id + " ?")) return;
+  try {
+    const r = await getJSON(API.cmd + "/orders/" + id + "/cancel", {method: "PUT"});
+    toast(`Commande n°${r.order_id} annulée` + (r.notification_envoyee ? " – notification envoyée ✉️" : ""));
+    loadOrders(); loadNotifs();
+  } catch (e) {
+    toast("Erreur : " + e.message, false);
+  }
+}
 async function loadProducts() {
   try {
     const ps = await getJSON(API.cat + "/products");
@@ -120,8 +134,13 @@ async function loadOrders() {
     const os = await getJSON(API.cmd + "/orders");
     $("#orders").innerHTML = os.length ? `
       <table>
-        <tr><th>N°</th><th>Produit</th><th>Qté</th><th>Total</th><th>Client</th></tr>
-        ${os.map(o => `<tr><td>${o.id}</td><td>${esc(o.product_name)}</td><td>${o.quantity}</td><td>${o.total.toFixed(2)} TND</td><td>${esc(o.customer_email)}</td></tr>`).join("")}
+        <tr><th>N°</th><th>Produit</th><th>Qté</th><th>Total</th><th>Client</th><th>Statut</th><th></th></tr>
+        ${os.map(o => `<tr>
+          <td>${o.id}</td><td>${esc(o.product_name)}</td><td>${o.quantity}</td>
+          <td>${o.total.toFixed(2)} TND</td><td>${esc(o.customer_email)}</td>
+          <td><span class="badge ${o.status === "annulée" ? "off" : ""}">${esc(o.status)}</span></td>
+          <td>${o.status === "annulée" ? "" : `<button class="btn-cancel" onclick="cancelOrder(${o.id})">Annuler</button>`}</td>
+        </tr>`).join("")}
       </table>` : `<div class="empty">Aucune commande pour le moment.</div>`;
   } catch (e) {
     $("#orders").innerHTML = `<div class="empty">Service Commandes indisponible.</div>`;
