@@ -1,69 +1,90 @@
 import os
-import sqlite3
+import time
+import psycopg2
+import psycopg2.extras
 from flask import Flask, jsonify, request
 
 app = Flask(__name__)
 app.json.ensure_ascii = False
-os.makedirs("/data", exist_ok=True)
-DB = "/data/catalogue.db"
+
+DB_CONFIG = dict(
+    host=os.environ.get("DB_HOST", "catalogue-db"),
+    port=os.environ.get("DB_PORT", "5432"),
+    dbname=os.environ.get("DB_NAME", "catalogue"),
+    user=os.environ.get("DB_USER", "pme"),
+    password=os.environ.get("DB_PASSWORD", "pme_password"),
+)
 
 
 def get_db():
-    conn = sqlite3.connect(DB)
-    conn.row_factory = sqlite3.Row
-    return conn
+    return psycopg2.connect(**DB_CONFIG)
+
+
+def query(sql, params=(), fetch="all"):
+    conn = get_db()
+    try:
+        with conn, conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
+            cur.execute(sql, params)
+            if fetch == "all":
+                return cur.fetchall()
+            if fetch == "one":
+                return cur.fetchone()
+    finally:
+        conn.close()
 
 
 def init_db():
-    conn = get_db()
-    conn.execute(
-        "CREATE TABLE IF NOT EXISTS products ("
-        "id INTEGER PRIMARY KEY AUTOINCREMENT, "
-        "name TEXT NOT NULL, price REAL NOT NULL, stock INTEGER NOT NULL)"
-    )
-    if conn.execute("SELECT COUNT(*) FROM products").fetchone()[0] == 0:
-        conn.executemany(
-            "INSERT INTO products (name, price, stock) VALUES (?, ?, ?)",
-            [
-                ("Savon à l'huile d'olive", 8.5, 100),
-                ("Huile essentielle de lavande", 25.0, 50),
-                ("Crème de jour au karité", 32.0, 30),
-            ],
-        )
-    conn.commit()
-    conn.close()
+    # PostgreSQL peut mettre quelques secondes à démarrer : on réessaie
+    for attempt in range(15):
+        try:
+            query(
+                "CREATE TABLE IF NOT EXISTS products ("
+                "id SERIAL PRIMARY KEY, "
+                "name TEXT NOT NULL, price DOUBLE PRECISION NOT NULL, stock INTEGER NOT NULL)",
+                fetch=None,
+            )
+            count = query("SELECT COUNT(*) AS n FROM products", fetch="one")["n"]
+            if count == 0:
+                for name, price, stock in [
+                    ("Savon à l'huile d'olive", 8.5, 100),
+                    ("Huile essentielle de lavande", 25.0, 50),
+                    ("Crème de jour au karité", 32.0, 30),
+                ]:
+                    query(
+                        "INSERT INTO products (name, price, stock) VALUES (%s, %s, %s)",
+                        (name, price, stock),
+                        fetch=None,
+                    )
+            print("Base PostgreSQL prête", flush=True)
+            return
+        except psycopg2.OperationalError as e:
+            print(f"Base indisponible (essai {attempt + 1}/15) : {e}", flush=True)
+            time.sleep(2)
+    raise RuntimeError("Impossible de se connecter à PostgreSQL")
 
 
 @app.route("/products", methods=["GET"])
 def list_products():
-    conn = get_db()
-    rows = conn.execute("SELECT * FROM products").fetchall()
-    conn.close()
-    return jsonify([dict(r) for r in rows])
+    return jsonify(query("SELECT * FROM products ORDER BY id"))
 
 
 @app.route("/products/<int:product_id>", methods=["GET"])
 def get_product(product_id):
-    conn = get_db()
-    row = conn.execute("SELECT * FROM products WHERE id = ?", (product_id,)).fetchone()
-    conn.close()
+    row = query("SELECT * FROM products WHERE id = %s", (product_id,), fetch="one")
     if row is None:
         return jsonify(error="Produit introuvable"), 404
-    return jsonify(dict(row))
+    return jsonify(row)
 
 
 @app.route("/products", methods=["POST"])
 def add_product():
     data = request.get_json()
-    conn = get_db()
-    cur = conn.execute(
-        "INSERT INTO products (name, price, stock) VALUES (?, ?, ?)",
+    row = query(
+        "INSERT INTO products (name, price, stock) VALUES (%s, %s, %s) RETURNING id",
         (data["name"], data["price"], data["stock"]),
+        fetch="one",
     )
-    conn.commit()
-    new_id = cur.lastrowid
-    conn.close()
-    return jsonify(id=new_id, message="Produit ajouté"), 201
+    return jsonify(id=row["id"], message="Produit ajouté"), 201
 
 
 @app.route("/health")
