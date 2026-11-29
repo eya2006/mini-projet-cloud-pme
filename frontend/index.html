@@ -45,6 +45,98 @@ th{background:#f3eee2;font-weight:600}
 .btn-cancel{background:#b3412b;flex:none;padding:6px 12px;font-size:.85rem}
 .btn-cancel:hover{background:#8f3320}
 
+/* DASHBOARD ANALYTICS */
+.analytics {
+  display: grid;
+  gap: 18px;
+}
+
+.analytics-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.analytics-header button {
+  flex: none;
+}
+
+.kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: 15px;
+}
+
+.kpi-card {
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 20px;
+}
+
+.kpi-card small {
+  color: var(--muted);
+  display: block;
+  margin-bottom: 10px;
+}
+
+.kpi-card strong {
+  font-size: 1.7rem;
+  color: var(--green-d);
+}
+
+.analytics-panel {
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 20px;
+}
+
+.analytics-panel h3 {
+  margin-bottom: 18px;
+}
+
+.chart-row {
+  display: grid;
+  grid-template-columns: minmax(100px, 180px) 1fr 65px;
+  gap: 12px;
+  align-items: center;
+  margin: 16px 0;
+  font-size: .9rem;
+}
+
+.chart-track {
+  height: 13px;
+  background: #eee9df;
+  border-radius: 20px;
+  overflow: hidden;
+}
+
+.chart-fill {
+  height: 100%;
+  background: var(--green);
+  border-radius: 20px;
+  transition: width .3s;
+}
+
+.analytics-table {
+  width: 100%;
+  overflow-x: auto;
+}
+
+.analytics-table table {
+  min-width: 450px;
+}
+
+@media(max-width:600px) {
+  .chart-row {
+    grid-template-columns: 100px 1fr 45px;
+    gap: 7px;
+  }
+}
+
 </style>
 </head>
 <body>
@@ -63,6 +155,48 @@ th{background:#f3eee2;font-weight:600}
     <label for="email">Votre email :</label>
     <input id="email" type="email" placeholder="client@exemple.tn">
   </section>
+
+<section class="analytics">
+  <div class="analytics-header">
+    <h2>📊 Dashboard Analytics</h2>
+    <button onclick="loadAnalytics()">Actualiser les statistiques</button>
+  </div>
+
+  <div class="kpi-grid">
+    <div class="kpi-card">
+      <small>💰 Chiffre d'affaires</small>
+      <strong id="kpi-revenue">0 TND</strong>
+    </div>
+
+    <div class="kpi-card">
+      <small>🛒 Total commandes</small>
+      <strong id="kpi-orders">0</strong>
+    </div>
+
+    <div class="kpi-card">
+      <small>📦 Nombre de produits</small>
+      <strong id="kpi-products">0</strong>
+    </div>
+
+    <div class="kpi-card">
+      <small>⚠️ Stocks faibles (≤ 10)</small>
+      <strong id="kpi-low-stock">0</strong>
+    </div>
+  </div>
+
+  <div class="analytics-panel">
+    <h3>📈 Ventes par produit (quantités)</h3>
+    <div id="sales-chart">Chargement...</div>
+  </div>
+
+  <div class="analytics-panel">
+    <h3>🏆 Top produits</h3>
+    <div class="analytics-table" id="top-products">
+      Chargement...
+    </div>
+  </div>
+</section>
+
 
   <section>
     <h2>Nos produits</h2>
@@ -183,7 +317,104 @@ async function order(id) {
   }
 }
 
-loadProducts(); loadOrders(); loadNotifs(); health();
+async function loadAnalytics() {
+  try {
+    const [products, orders] = await Promise.all([
+      getJSON(API.cat + "/products"),
+      getJSON(API.cmd + "/orders")
+    ]);
+
+    // Exclure les commandes annulées
+    const validOrders = orders.filter(
+      o => String(o.status).toLowerCase() !== "annulée"
+    );
+
+    // Calcul des indicateurs
+    const revenue = validOrders.reduce(
+      (sum, o) => sum + Number(o.total || 0), 0
+    );
+
+    const lowStock = products.filter(
+      p => Number(p.stock) <= 10
+    );
+
+    $("#kpi-revenue").textContent =
+      revenue.toFixed(2) + " TND";
+
+    $("#kpi-orders").textContent = validOrders.length;
+    $("#kpi-products").textContent = products.length;
+    $("#kpi-low-stock").textContent = lowStock.length;
+
+    // Calcul des ventes par produit
+    const sales = {};
+
+    products.forEach(p => {
+      sales[p.id] = {
+        name: p.name,
+        quantity: 0,
+        revenue: 0
+      };
+    });
+
+    validOrders.forEach(o => {
+      if (sales[o.product_id]) {
+        sales[o.product_id].quantity += Number(o.quantity || 0);
+        sales[o.product_id].revenue += Number(o.total || 0);
+      }
+    });
+
+    const ranking = Object.values(sales).sort(
+      (a, b) => b.quantity - a.quantity
+    );
+
+    // Graphique horizontal
+    const maxQuantity = Math.max(
+      1, ...ranking.map(p => p.quantity)
+    );
+
+    $("#sales-chart").innerHTML = ranking.map(p => {
+      const width = (p.quantity / maxQuantity) * 100;
+
+      return `
+        <div class="chart-row">
+          <span>${esc(p.name)}</span>
+          <div class="chart-track">
+            <div class="chart-fill" style="width:${width}%"></div>
+          </div>
+          <b>${p.quantity}</b>
+        </div>
+      `;
+    }).join("");
+
+    // Classement des produits
+    $("#top-products").innerHTML = `
+      <table>
+        <tr>
+          <th>Produit</th>
+          <th>Quantités vendues</th>
+          <th>Chiffre d'affaires</th>
+        </tr>
+        ${ranking.map(p => `
+          <tr>
+            <td>${esc(p.name)}</td>
+            <td>${p.quantity}</td>
+            <td>${p.revenue.toFixed(2)} TND</td>
+          </tr>
+        `).join("")}
+      </table>
+    `;
+
+  } catch (e) {
+    toast("Erreur Analytics : " + e.message, false);
+  }
+}
+
+
+loadProducts();
+loadOrders();
+loadNotifs();
+health();
+loadAnalytics();
 setInterval(health, 10000);
 </script>
 </body>
